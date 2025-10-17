@@ -1,0 +1,391 @@
+# 单细胞 RNA 测序分析行为库
+# 用户可以根据需要自定义、启用/禁用特定行为
+
+# ========================================
+# Filtering Stage Behaviors
+# ========================================
+filtering:
+  # 基础质控参数
+  - name: extract_gene_threshold
+    enabled: true
+    instruction: |
+      Look for phrases describing minimum gene thresholds:
+      - '>X genes', 'more than X genes', 'at least X genes'
+      - 'genes per cell > X', 'expressing X genes'
+      Extract the numerical value X for filter_cells_min_genes.
+    examples:
+      - input: "Cells with >500 detected genes were retained"
+        output: "filter_cells_min_genes: 500"
+      - input: "cells expressing at least 200 genes"
+        output: "filter_cells_min_genes: 200"
+    priority: 10  # 高优先级
+    
+  - name: extract_umi_threshold
+    enabled: true
+    instruction: |
+      Look for UMI/read count thresholds:
+      - '>X UMIs', 'more than X counts', 'at least X UMIs'
+      - 'UMI count > X', 'total counts > X'
+      Extract the numerical value X for filter_cells_min_counts.
+    examples:
+      - input: "cells with >1000 UMIs"
+        output: "filter_cells_min_counts: 1000"
+      - input: "minimum of 500 total counts per cell"
+        output: "filter_cells_min_counts: 500"
+    priority: 10
+    
+  - name: extract_mitochondrial_cutoff
+    enabled: true
+    instruction: |
+      Look for mitochondrial gene percentage cutoffs:
+      - '<X%', 'less than X%', 'below X%' + mitochondrial keywords
+      - Keywords: mito, mt, MT, mitochondrial
+      Extract X as the maximum percentage for filter_mito_percentage_max.
+    examples:
+      - input: "cells with <15% mitochondrial genes"
+        output: "filter_mito_percentage_max: 15"
+      - input: "mitochondrial content below 20%"
+        output: "filter_mito_percentage_max: 20"
+    priority: 9
+    
+  - name: extract_ribosomal_cutoff
+    enabled: true
+    instruction: |
+      Look for ribosomal gene percentage cutoffs:
+      - '<X%', 'less than X%' + ribosomal keywords
+      - Keywords: ribo, ribosomal, Rp, Rps, Rpl
+      Extract X for ribosomal filtering threshold.
+    examples:
+      - input: "ribosomal content <40%"
+        output: "filter_ribo_percentage_max: 40"
+    priority: 7
+    
+  - name: extract_doublet_removal
+    enabled: true
+    instruction: |
+      Look for doublet detection and removal methods:
+      - Scrublet, DoubletFinder, DoubletDetection, scDblFinder
+      - 'doublets removed', 'doublet detection'
+      Extract the method and threshold if mentioned.
+    examples:
+      - input: "Doublets were identified and removed using Scrublet"
+        output: "doublet_removal_method: Scrublet"
+      - input: "DoubletFinder with expected doublet rate 0.06"
+        output: "doublet_removal_method: DoubletFinder, doublet_rate: 0.06"
+    priority: 8
+
+# ========================================
+# Preprocessing Stage Behaviors
+# ========================================
+preprocessing:
+  # 归一化相关
+  - name: identify_normalization_method
+    enabled: true
+    instruction: |
+      Identify the normalization method used:
+      - SCTransform, sctransform
+      - Log normalization: log, ln, log1p
+      - CPM: counts per million, CPM
+      - Scale factor: 'normalized to X reads', 'scaling factor X'
+      Map to standard method names.
+    examples:
+      - input: "normalized to 10,000 reads per cell"
+        output: "normalize_total_target_sum: 10000"
+      - input: "SCTransform normalization was applied"
+        output: "normalization_method: SCTransform"
+      - input: "log-transformed CPM values"
+        output: "normalization_method: log_CPM"
+    priority: 10
+    
+  - name: extract_hvg_count
+    enabled: true
+    instruction: |
+      Extract the number of highly variable genes (HVGs):
+      - 'X most variable genes', 'top X genes', 'X HVGs'
+      - 'selected X variable genes', 'X features'
+      Extract the numerical value for highly_variable_genes_num.
+    examples:
+      - input: "2000 most variable genes were selected"
+        output: "highly_variable_genes_num: 2000"
+      - input: "top 3000 HVGs used for downstream analysis"
+        output: "highly_variable_genes_num: 3000"
+    priority: 9
+    
+  - name: identify_hvg_method
+    enabled: true
+    instruction: |
+      Identify the method for selecting highly variable genes:
+      - Seurat method: vst, mean.var.plot, dispersion
+      - Scanpy: highly_variable_genes, seurat, cell_ranger
+      - M3Drop, BASiCS, etc.
+    examples:
+      - input: "HVGs selected using Seurat's vst method"
+        output: "hvg_method: seurat_v3"
+      - input: "highly variable genes identified using cell ranger method"
+        output: "hvg_method: cell_ranger"
+    priority: 8
+    
+  - name: extract_scaling_info
+    enabled: true
+    instruction: |
+      Look for data scaling/standardization information:
+      - 'scaled to unit variance', 'z-score normalization'
+      - 'centered and scaled', 'standardized'
+      - Clipping values: 'clipped at X', 'winsorized'
+    examples:
+      - input: "data were centered and scaled, with clipping at 10"
+        output: "scale_data: true, scale_max_value: 10"
+    priority: 7
+    
+  - name: identify_batch_correction
+    enabled: true
+    instruction: |
+      Identify batch correction/integration methods:
+      - Harmony, Combat, Seurat integration, BBKNN, Scanorama
+      - MNN, Conos, LIGER, scVI
+      Extract method name and key parameters.
+    examples:
+      - input: "batch effects corrected using Harmony"
+        output: "batch_correction_method: Harmony"
+      - input: "integrated using Seurat's CCA method with 30 dimensions"
+        output: "integration_method: Seurat_CCA, n_components: 30"
+    priority: 9
+    
+  - name: extract_regression_variables
+    enabled: true
+    instruction: |
+      Look for variables regressed out during preprocessing:
+      - 'regressed out', 'regressing', 'corrected for'
+      - Common: cell cycle, nCount, nFeature, percent.mt
+    examples:
+      - input: "regressed out cell cycle effects and sequencing depth"
+        output: "regress_out: [cell_cycle, nCount_RNA]"
+    priority: 6
+
+# ========================================
+# Dimensionality Reduction Behaviors
+# ========================================
+dimensionality_reduction:
+  - name: extract_pca_components
+    enabled: true
+    instruction: |
+      Extract the number of PCA components used:
+      - 'X principal components', 'X PCs', 'first X dimensions'
+      - 'top X PCs used for', 'X components'
+    examples:
+      - input: "first 30 principal components were used"
+        output: "n_pcs: 30"
+      - input: "50 PCs retained for downstream analysis"
+        output: "n_pcs: 50"
+    priority: 10
+    
+  - name: identify_visualization_method
+    enabled: true
+    instruction: |
+      Identify dimensionality reduction for visualization:
+      - UMAP, t-SNE, PCA, diffusion map, PHATE
+      - Extract method and key parameters (n_neighbors, perplexity, etc.)
+    examples:
+      - input: "UMAP visualization with 15 neighbors"
+        output: "visualization: UMAP, n_neighbors: 15"
+      - input: "t-SNE with perplexity 30"
+        output: "visualization: t-SNE, perplexity: 30"
+    priority: 8
+
+# ========================================
+# Clustering Stage Behaviors
+# ========================================
+clustering:
+  - name: identify_clustering_algorithm
+    enabled: true
+    instruction: |
+      Identify the clustering algorithm:
+      - Leiden, Louvain, k-means, hierarchical
+      - Spectral clustering, DBSCAN, Gaussian mixture
+      Map to standard algorithm names.
+    examples:
+      - input: "cells were clustered using Leiden algorithm"
+        output: "unsupervised_cluster_method: leiden"
+      - input: "Louvain clustering was performed"
+        output: "unsupervised_cluster_method: louvain"
+    priority: 10
+    
+  - name: extract_resolution_parameter
+    enabled: true
+    instruction: |
+      Extract clustering resolution parameter(s):
+      - 'resolution X', 'resolution of X', 'at resolution X'
+      - Multiple resolutions: 'resolutions ranging from X to Y'
+      - 'tested resolutions X, Y, Z'
+    examples:
+      - input: "Leiden clustering at resolution 0.5"
+        output: "resolution: 0.5"
+      - input: "multiple resolutions (0.1, 0.3, 0.5, 1.0) were tested"
+        output: "resolution_list: [0.1, 0.3, 0.5, 1.0]"
+    priority: 9
+    
+  - name: extract_neighbor_parameters
+    enabled: true
+    instruction: |
+      Extract k-nearest neighbor graph parameters:
+      - 'X nearest neighbors', 'k=X neighbors'
+      - Distance metric: euclidean, cosine, correlation
+    examples:
+      - input: "neighborhood graph with 15 neighbors"
+        output: "n_neighbors: 15"
+      - input: "k=20 using cosine distance"
+        output: "n_neighbors: 20, metric: cosine"
+    priority: 8
+
+# ========================================
+# Annotation Stage Behaviors
+# ========================================
+annotation:
+  - name: identify_annotation_strategy
+    enabled: true
+    instruction: |
+      Identify cell type annotation strategy:
+      - Manual annotation: marker genes, known markers
+      - Automated: SingleR, CellTypist, scType, Garnett
+      - Reference-based: label transfer, mapping
+    examples:
+      - input: "cell types annotated using SingleR"
+        output: "annotation_method: SingleR"
+      - input: "manually annotated based on canonical marker genes"
+        output: "annotation_method: manual"
+    priority: 10
+    
+  - name: extract_marker_genes
+    enabled: true
+    instruction: |
+      Extract marker genes for cell types:
+      - Lists: CD3D, CD4, CD8A for T cells
+      - Canonical markers mentioned in text
+      Create mapping of cell_type: [markers]
+    examples:
+      - input: "T cells (CD3D, CD4), B cells (CD19, MS4A1)"
+        output: |
+          markers:
+            T_cells: [CD3D, CD4]
+            B_cells: [CD19, MS4A1]
+    priority: 9
+    
+  - name: identify_deg_method
+    enabled: true
+    instruction: |
+      Identify differential expression analysis method:
+      - Wilcoxon, t-test, MAST, DESeq2, edgeR
+      - limma, negative binomial, likelihood ratio test
+      Extract method and significance thresholds.
+    examples:
+      - input: "DEGs identified using Wilcoxon test (p < 0.05, logFC > 0.5)"
+        output: "deg_method: wilcoxon, pval_cutoff: 0.05, logfc_threshold: 0.5"
+    priority: 8
+    
+  - name: extract_reference_dataset
+    enabled: true
+    instruction: |
+      Identify reference datasets used for annotation:
+      - HPCA, Blueprint/ENCODE, ImmGen, MouseRNAseq
+      - Custom reference, previous study
+    examples:
+      - input: "annotated using HPCA reference"
+        output: "reference_dataset: HPCA"
+    priority: 7
+
+# ========================================
+# Complexity Assessment Behaviors
+# ========================================
+complexity_assessment:
+  - name: detect_multiple_datasets
+    enabled: true
+    instruction: |
+      Detect presence of multiple datasets/cohorts:
+      - Numbered cohorts: cohort 1, cohort 2
+      - Species comparison: mouse and human
+      - Tissue types: liver, spleen, kidney
+      - Experimental conditions: control, treatment
+      Count distinct datasets.
+    examples:
+      - input: "mouse model and human patient samples"
+        output: "num_datasets: 2, datasets: [mouse, human]"
+      - input: "cohort 1 (n=5), cohort 2 (n=8), cohort 3 (n=6)"
+        output: "num_datasets: 3"
+    priority: 10
+    
+  - name: identify_methodology_variations
+    enabled: true
+    instruction: |
+      Detect if different methods used for different datasets:
+      - 'for mouse...', 'in human samples...', 'respectively'
+      - Different thresholds per dataset
+      This indicates complex, hierarchical structure.
+    examples:
+      - input: ">200 genes for mouse, >500 for human samples"
+        output: "methodology_variations: true, variation_type: filtering"
+      - input: "same parameters across all samples"
+        output: "methodology_variations: false"
+    priority: 9
+    
+  - name: detect_timepoint_series
+    enabled: true
+    instruction: |
+      Detect time-series or longitudinal studies:
+      - Time points: day 0, day 3, day 7
+      - Stages: early, mid, late
+      - Developmental stages
+    examples:
+      - input: "samples collected at 0h, 6h, 12h, and 24h"
+        output: "study_type: time_series, num_timepoints: 4"
+    priority: 7
+
+# ========================================
+# Special Analysis Behaviors
+# ========================================
+special_analysis:
+  - name: detect_trajectory_analysis
+    enabled: true
+    instruction: |
+      Detect trajectory/pseudotime analysis:
+      - Monocle, Slingshot, PAGA, RNA velocity
+      - Pseudotime, trajectory, lineage tracing
+    examples:
+      - input: "developmental trajectory reconstructed using Monocle3"
+        output: "trajectory_method: Monocle3"
+    priority: 6
+    
+  - name: detect_spatial_analysis
+    enabled: true
+    instruction: |
+      Detect spatial transcriptomics analysis:
+      - 10x Visium, MERFISH, seqFISH, Slide-seq
+      - Spatial coordinates, tissue sections
+    examples:
+      - input: "spatial transcriptomics performed using 10x Visium"
+        output: "spatial_platform: 10x_Visium"
+    priority: 6
+    
+  - name: detect_cell_interaction
+    enabled: true
+    instruction: |
+      Detect cell-cell interaction analysis:
+      - CellPhoneDB, CellChat, NicheNet, Connectome
+      - Ligand-receptor analysis
+    examples:
+      - input: "cell-cell interactions analyzed using CellPhoneDB"
+        output: "interaction_method: CellPhoneDB"
+    priority: 5
+
+# ========================================
+# Metadata
+# ========================================
+metadata:
+  version: "1.0"
+  last_updated: "2025-01-17"
+  description: "Comprehensive behavior library for single-cell RNA-seq analysis parameter extraction"
+  total_behaviors: 35
+  
+# 用户可以通过修改 enabled: false 来禁用特定行为
+# 用户可以添加新的行为到对应的 domain 下
+# priority 决定了行为的检索顺序（数值越大越优先）
+
